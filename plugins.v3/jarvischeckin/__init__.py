@@ -3,7 +3,6 @@ from threading import Lock
 from zoneinfo import ZoneInfo
 
 from apscheduler.triggers.cron import CronTrigger
-from app.core.config import settings
 
 try:
     from app.sdk.plugin import _PluginBase
@@ -27,7 +26,7 @@ class JarvisCheckin(_PluginBase):
     plugin_name = "贾维斯签到"
     plugin_desc = "每天自动完成贾维斯公益站签到，领取每日额度；不自动开补给箱，不参与邀请。"
     plugin_icon = "https://raw.githubusercontent.com/andyxu8023/MoviePilot-Plugins/main/icons/jarvis.png"
-    plugin_version = "1.0.0"
+    plugin_version = "1.0.1"
     plugin_author = "左岸"
     author_url = "https://github.com/andyxu8023"
     # 使用说明入口：已安装插件投影读类属性，市场投影读 package 的 plugin_readme，两处都要给
@@ -140,15 +139,14 @@ class JarvisCheckin(_PluginBase):
         if not self.get_state() or not RUN_LOCK.acquire(blocking=False):
             return
         try:
-            proxy = (settings.PROXY_HOST or "").strip()
             try:
                 if not self._refresh_token:
                     raise CheckinError("未配置 refresh_token；请在插件配置中填写登录后的会话令牌")
-                access, rotated = refresh_session(self._refresh_token, proxy=proxy)
+                access, rotated = refresh_session(self._refresh_token)
                 self._refresh_token = rotated
                 if self.update_config(self._all_config()) is False:
                     logger.warning("贾维斯签到：轮换后的令牌保存失败，下次加载可能要求重新登录")
-                message = checkin_now(access, proxy=proxy)
+                message = checkin_now(access)
                 logger.info("贾维斯签到：" + message)
             except CheckinError as exc:
                 message = str(exc)
