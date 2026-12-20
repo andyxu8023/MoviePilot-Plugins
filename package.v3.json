@@ -195,13 +195,14 @@
     "name": "贾维斯签到",
     "description": "每天自动完成贾维斯公益站签到，领取每日额度；不自动开补给箱，不参与邀请。",
     "labels": "签到",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "icon": "https://raw.githubusercontent.com/andyxu8023/MoviePilot-Plugins/main/icons/jarvis.png",
     "author": "左岸",
     "author_url": "https://github.com/andyxu8023",
     "plugin_readme": "https://github.com/andyxu8023/MoviePilot-Plugins/blob/main/plugins.v3/jarvischeckin/README.md",
     "level": 2,
     "history": {
+      "v1.0.1": "贾维斯续期与签到请求改为直连，不再使用 MoviePilot 或环境变量代理。",
       "v1.0.0": "首次发布：用浏览器会话 refresh_token 自动续期，每日查询状态并签到，不自动开补给箱、不参与邀请。"
     }
   }
