@@ -14,7 +14,6 @@ Jarvis 的签到页（/perks/）使用浏览器登录后的 JWT access_token 作
 鉴权头：Authorization: Bearer <access_token>
 """
 import json
-from urllib.parse import urlsplit
 
 import requests
 
@@ -28,24 +27,7 @@ class CheckinError(Exception):
     """签到过程中可预期的失败，消息直接展示给用户。"""
 
 
-def proxy_settings(proxy):
-    """把 MoviePilot 代理地址换算成 requests 可用的代理字典，格式不支持时直接报错。"""
-    if not proxy:
-        return {}
-    try:
-        proxy = proxy.strip()
-        scheme = urlsplit(proxy).scheme.lower()
-        if scheme == "socks5":
-            proxy = "socks5h:" + proxy.split(":", 1)[1]
-            scheme = "socks5h"
-        if scheme not in {"http", "https", "socks5h", "socks4", "socks4a"} or not urlsplit(proxy).hostname:
-            raise ValueError
-    except (ValueError, AttributeError):
-        raise CheckinError("MoviePilot 代理地址格式不受支持") from None
-    return {"http": proxy, "https": proxy}
-
-
-def _request(method, url, *, token=None, body=None, proxy=None):
+def _request(method, url, *, token=None, body=None):
     """请求 Jarvis 接口，返回 (HTTP 状态码, 解析后的 JSON)。不跟随重定向。"""
     headers = {"Accept": "application/json", "Accept-Language": "zh-CN"}
     if token:
@@ -53,13 +35,12 @@ def _request(method, url, *, token=None, body=None, proxy=None):
     if body is not None or method == "POST":
         headers["Content-Type"] = "application/json"
     status = 0
-    proxies = proxy_settings(proxy)
     try:
         with requests.Session() as session:
-            if proxies:
-                session.trust_env = False
+            # 禁止读取环境变量中的 HTTP(S)_PROXY/ALL_PROXY，确保签到直连站点。
+            session.trust_env = False
             with session.request(method, url, headers=headers, json=body,
-                                 proxies=proxies, timeout=(15, 25),
+                                 proxies={}, timeout=(15, 25),
                                  allow_redirects=False, stream=True) as response:
                 status = response.status_code
                 if 300 <= status < 400:
@@ -68,10 +49,7 @@ def _request(method, url, *, token=None, body=None, proxy=None):
     except CheckinError:
         raise
     except (requests.RequestException, OSError, requests.packages.urllib3.exceptions.HTTPError) as exc:
-        if isinstance(exc, requests.exceptions.InvalidSchema) and proxies:
-            raise CheckinError("代理不可用：请检查宿主是否安装 requests 的 SOCKS 支持") from None
-        mode = "MoviePilot 代理" if proxies else "未指定 MoviePilot 代理"
-        raise CheckinError("站点连接失败（%s：%s）" % (mode, type(exc).__name__)) from None
+        raise CheckinError("站点直连失败（%s）" % type(exc).__name__) from None
     try:
         packet = json.loads(raw)
     except (ValueError, UnicodeError):
@@ -90,7 +68,7 @@ def _api_error(packet):
     return ""
 
 
-def refresh_session(refresh_token, *, proxy=None):
+def refresh_session(refresh_token):
     """用 refresh_token 续期会话，返回 (access_token, 站点轮换后的新 refresh_token)。"""
     if not isinstance(refresh_token, str) or not refresh_token.strip():
         raise CheckinError("未配置 refresh_token；请在插件配置中填写登录后的会话令牌")
@@ -98,7 +76,7 @@ def refresh_session(refresh_token, *, proxy=None):
     if len(refresh_token) > 8192 or any(c.isspace() for c in refresh_token):
         raise CheckinError("refresh_token 格式无效；请重新登录后粘贴完整令牌")
     status, packet = _request("POST", BASE + REFRESH_PATH,
-                              body={"refresh_token": refresh_token}, proxy=proxy)
+                              body={"refresh_token": refresh_token})
     if status in (401, 403):
         raise CheckinError("续期被拒绝（HTTP %d）；请在插件配置中重新填写 refresh_token" % status)
     if not isinstance(packet, dict):
@@ -119,12 +97,12 @@ def refresh_session(refresh_token, *, proxy=None):
     return access, rotated
 
 
-def _perks(method, path, access_token, *, body=None, proxy=None):
+def _perks(method, path, access_token, *, body=None):
     """请求 /perks/api 下的接口，失败时转成可展示的 CheckinError。"""
     if not isinstance(access_token, str) or not access_token.strip():
         raise CheckinError("缺少登录凭据；请先在插件配置中填写 refresh_token")
     status, packet = _request(method, BASE + path, token=access_token.strip(),
-                              body=body, proxy=proxy)
+                              body=body)
     if status in (401, 403):
         raise CheckinError("登录凭据已失效（HTTP %d）；请重新登录站点并更新 refresh_token" % status)
     if not 200 <= status < 300:
@@ -148,9 +126,9 @@ def _streak_text(value):
     return _fmt_number(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else "?"
 
 
-def checkin_now(access_token, *, proxy=None):
+def checkin_now(access_token):
     """读取今日状态后（如未签到）提交一次签到，返回给用户看的结论文本。"""
-    state = _perks("GET", PERKS_STATUS_PATH, access_token, proxy=proxy)
+    state = _perks("GET", PERKS_STATUS_PATH, access_token)
     user = state.get("user")
     if isinstance(user, dict) and user.get("banned") is True:
         raise CheckinError("账号已被站点停用，未提交签到")
@@ -168,7 +146,7 @@ def checkin_now(access_token, *, proxy=None):
         suffix = "（%s）" % "，".join(extra) if extra else ""
         return "今日已签到，本次未重复提交" + suffix
 
-    result = _perks("POST", PERKS_CHECKIN_PATH, access_token, proxy=proxy)
+    result = _perks("POST", PERKS_CHECKIN_PATH, access_token)
     amount = result.get("amount")
     new_streak = result.get("streak", streak)
     capped = result.get("capped") is True
