@@ -174,9 +174,10 @@ def checkin_now(access_token, *, proxy=None):
     capped = result.get("capped") is True
     cap = result.get("cap", status.get("cap"))
     if capped and not amount:
-        cap_text = " $%s" % _fmt_number(cap) if isinstance(cap, (int, float)) and not isinstance(cap, bool) else ""
-        return "签到攒下的额度已到%s 上限，今天签到不加额度，连签照算（连续第 %s 天）" % (
-            cap_text, _streak_text(new_streak))
+        if isinstance(cap, (int, float)) and not isinstance(cap, bool):
+            return "签到攒下的额度已到 $%s 上限，今天签到不加额度，连签照算（连续第 %s 天）" % (
+                _fmt_number(cap), _streak_text(new_streak))
+        return "签到攒下的额度已达上限，今天签到不加额度，连签照算（连续第 %s 天）" % _streak_text(new_streak)
     if capped and isinstance(amount, (int, float)) and not isinstance(amount, bool):
         full = result.get("full")
         full_text = "$%s" % _fmt_number(full) if isinstance(full, (int, float)) and not isinstance(full, bool) else "奖励"
