@@ -523,7 +523,7 @@ class GetMissingEpisodes(_PluginBase):
     plugin_name = "剧集管家"
     plugin_desc = "检测指定剧集库，对有新季或存在集缺失的剧集自动订阅补全"
     plugin_icon = "https://raw.githubusercontent.com/andyxu8023/MoviePilot-Plugins/main/icons/EpisodeNoExist.png"
-    plugin_version = "3.2.8"
+    plugin_version = "3.2.9"
     plugin_author = "左岸"
     author_url = "https://github.com/andyxu8023"
     plugin_config_prefix = "getmissingepisodes_"
@@ -2522,6 +2522,16 @@ class GetMissingEpisodes(_PluginBase):
         else:
             logger.warning(f"unique: {unique} 不在历史记录里")
             return False, historys
+
+    @staticmethod
+    def __remove_history_by_unique(historys: Dict[str, Any], unique: str) -> Tuple[bool, Dict[str, Any]]:
+        """根据唯一标识删除历史记录"""
+        details = historys.get("details") or {}
+        if unique in details:
+            del details[unique]
+            return True, historys
+        logger.warning(f"unique: {unique} 不在历史记录里")
+        return False, historys
 
     def delete_history(self, key: str, apikey: Optional[str] = None):
         """删除同步检查记录"""
